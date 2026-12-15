@@ -1,0 +1,43 @@
+name: Publish reader
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stage allowlisted assets
+        run: |
+          set -eu
+          mkdir -p dist/assets
+          cp index.html dist/
+          cp assets/{app.js,style.css,mark.svg} dist/assets/
+          if test -e catalog.enc; then
+            python3 - <<'PY'
+          import base64, json
+          p = json.load(open('catalog.enc'))
+          assert set(p) == {'format', 'seq', 'payload'}
+          assert p['format'] == 'skills-atlas/1' and type(p['seq']) is int
+          assert len(base64.b64decode(p['payload'], validate=True)) > 28
+          PY
+            cp catalog.enc dist/
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4

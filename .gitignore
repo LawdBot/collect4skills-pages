@@ -1,0 +1,12 @@
+*
+!/.gitignore
+!/README.md
+!/index.html
+!/assets/
+!/assets/app.js
+!/assets/style.css
+!/assets/mark.svg
+!/.github/
+!/.github/workflows/
+!/.github/workflows/pages.yml
+!/catalog.enc

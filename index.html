@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta name="referrer" content="no-referrer"><title>Skills Atlas · 技能图鉴</title>
+<link rel="icon" href="./assets/mark.svg"><link rel="stylesheet" href="./assets/style.css"><script src="./assets/app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap top"><a class="brand" href="./"><img width="35" height="35" alt="" src="./assets/mark.svg">Skills Atlas</a><nav id="nav" aria-label="主要页面"></nav><div class="tools"><span id="mode">加密目录</span><button id="lock" hidden>锁定</button></div></div></header>
+<main class="wrap">
+<section id="gate">
+<div class="cover">
+<div class="intro"><div class="eyebrow">SKILLS ATLAS　 /　私人目录</div><h1>本机技能图鉴</h1><p>从想做的事出发，找到合适的技能。<br>查阅用途、所在智能体和版本变化。</p>
+<label for="key">解锁密钥</label><div class="unlock"><input autocomplete="off" spellcheck="false" type="password" id="key" placeholder="粘贴钥匙串中的密钥" maxlength="66"><button id="open">解锁目录　→</button></div>
+<div id="error" role="alert"></div>
+<button id="demo">先浏览示例 ↗</button></div>
+<div class="art" aria-hidden="true">
+<svg viewBox="0 0 480 430" fill="none">
+<defs>
+ <pattern id="dots" width="21" height="21" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1.2" fill="#c5e1d9" opacity=".48"/></pattern>
+ <linearGradient id="paper" x2="1" y2=".7"><stop stop-color="#fffef1"/><stop offset="1" stop-color="#d4e5d3"/></linearGradient>
+ <linearGradient id="green"><stop stop-color="#67b9a5"/><stop offset="1" stop-color="#a2d5b6"/></linearGradient>
+ <g id="sheet" stroke="#173f39" stroke-width="2.6" stroke-linejoin="round"><path d="M62 187 226 98 416 189 416 205 254 296 62 204Z" fill="#84afa0"/><path d="M62 187 226 98 416 189 254 280Z" fill="url(#paper)"/><path d="M254 280V296M416 189V205L254 296V280Z" fill="#538f81"/></g>
+</defs>
+<rect width="480" height="430" fill="url(#dots)"/>
+<path d="M27 286 245 407 459 289 230 182Z" stroke="#97ccc0" stroke-dasharray="5 7"/>
+<g transform="translate(0 81)"><use href="#sheet"/><path d="m113 215 44 22v15l-44-22z" fill="#ffaf6d"/></g>
+<g transform="translate(0 37)"><use href="#sheet"/><path d="m159 237 49 22v15l-49-22z" fill="#efce67"/></g>
+<g transform="translate(0 -7)"><use href="#sheet"/><path d="M62 187 226 98 416 189 254 280Z" fill="url(#green)" stroke="#173f39" stroke-width="2.6"/></g>
+<g transform="translate(0 -56)"><use href="#sheet"/><path d="M112 183 224 123 293 156 182 216Z" fill="#176859"/>
+<path d="m147 184 71-39m-53 48 71-39m-54 48 40-22" stroke="#afdfca" stroke-width="5"/>
+<path d="m215 221 97-52m-79 62 94-51m-73 60 53-29" stroke="#76a494" stroke-width="6"/>
+<path d="M328 217 382 188" stroke="#e89453" stroke-width="7"/></g>
+<circle cx="358" cy="97" r="40" fill="#ffc781" stroke="#194e44" stroke-width="3"/><path d="m339 101 12-20 25 5-12 23z" fill="#194e44"/><path d="m357 98 19-12-12 23z" fill="#fff1c9"/>
+<path d="M89 42v36M71 60h36M391 319v30M376 334h30" stroke="#f8df94" stroke-width="3"/>
+</svg></div></div>
+<div class="info"><b>仅在浏览器内解密</b><span>密钥不会上传。离开公共设备前请锁定页面。</span><details><summary>如何获取密钥？</summary><p>在已部署的 Mac 上打开“钥匙串访问”，查找 LawdBot Skills Atlas，选择显示密码。仅在可信的站点使用，勿将密钥放入链接。</p></details></div>
+</section>
+<section id="atlas" hidden><div class="heading"><div><div class="eyebrow" id="sub"></div><h1 id="heading"></h1></div><button id="refresh" title="读取最近发布的目录">↻　刷新</button></div>
+<div id="status" role="status"></div><div id="stats"></div><div id="hosts"></div>
+<section id="browser"><div class="bar"><label class="search"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="query" placeholder="搜索技能、用途或任务，如「网页转 PPT」" aria-label="搜索技能"><kbd>/</kbd></label>
+<select id="host" aria-label="智能体"></select><select id="compare" aria-label="交集和差集"></select></div>
+<div class="layout"><aside><h3>使用领域</h3><div id="cats"></div></aside>
+<div class="results"><div id="filters"><select id="scope" aria-label="收录情况"></select><select id="type" aria-label="来源"></select><select id="level" aria-label="层级"></select><select id="task" aria-label="任务"></select><select id="sort" aria-label="排序"></select><button id="reset">重置</button></div>
+<div class="resultbar"><span id="count"></span><div><button id="list">列表</button><button id="cards">卡片</button></div></div>
+<div id="rows"></div><button hidden id="more">加载更多</button></div></div></section>
+<section id="history" hidden></section><footer id="times"></footer></section>
+</main>
+<dialog id="detail"><button id="close" aria-label="关闭详情">×</button><article></article></dialog>
+</body></html>

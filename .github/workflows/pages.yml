@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 permissions: {}
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -192,6 +192,8 @@ jobs:
                   break
               except TemporaryError as error:
                   if attempt == len(delays):
+                      if str(error) == "github-pages artifact not yet visible":
+                          print("::error::PAGES_ARTIFACT_NOT_VISIBLE", flush=True)
                       fail(f"{error} after {attempt + 1} attempts")
                   delay = delays[attempt]
                   print(f"{error}, retrying in {delay}s", flush=True)

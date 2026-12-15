@@ -3,41 +3,201 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 concurrency:
   group: pages
   cancel-in-progress: false
+
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact_id }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Require main
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Only main can publish the reader."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Stage allowlisted assets
         run: |
-          set -eu
-          mkdir -p dist/assets
-          cp index.html dist/
-          cp assets/{app.js,style.css,mark.svg} dist/assets/
-          if test -e catalog.enc; then
-            python3 - <<'PY'
-          import base64, json
-          p = json.load(open('catalog.enc'))
-          assert set(p) == {'format', 'seq', 'payload'}
-          assert p['format'] == 'skills-atlas/1' and type(p['seq']) is int
-          assert len(base64.b64decode(p['payload'], validate=True)) > 28
+          python3 -ISB - <<'PY'
+          import base64
+          import binascii
+          import json
+          import shutil
+          from pathlib import Path
+
+          dist = Path("dist")
+          dist.mkdir()
+          (dist / "assets").mkdir()
+          if Path("assets").is_symlink():
+              raise SystemExit("assets must be a directory in the checkout")
+          for name in ("index.html", "assets/app.js", "assets/style.css", "assets/mark.svg"):
+              source = Path(name)
+              if source.is_symlink() or not source.is_file():
+                  raise SystemExit(f"Missing or unsafe static asset: {name}")
+              shutil.copyfile(source, dist / source)
+
+          catalog = Path("catalog.enc")
+          if catalog.is_symlink():
+              raise SystemExit("catalog.enc must not be a symbolic link")
+          if catalog.exists():
+              if not catalog.is_file():
+                  raise SystemExit("catalog.enc must be a regular file")
+              data = catalog.read_bytes()
+              try:
+                  packet = json.loads(data)
+                  if type(packet) is not dict or set(packet) != {"format", "seq", "payload"}:
+                      raise ValueError
+                  if packet["format"] != "skills-atlas/1" or type(packet["seq"]) is not int:
+                      raise ValueError
+                  if len(base64.b64decode(packet["payload"], validate=True)) <= 28:
+                      raise ValueError
+              except (TypeError, ValueError, binascii.Error):
+                  raise SystemExit("Invalid catalog.enc structure, format, sequence or payload") from None
+              (dist / catalog).write_bytes(data)
           PY
-            cp catalog.enc dist/
-          fi
-      - uses: actions/upload-pages-artifact@v3
+      - name: Upload Pages artifact
+        id: upload
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
+          name: github-pages
           path: dist
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Verify Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+        run: |
+          python3 -ISB - <<'PY'
+          import json
+          import os
+          import re
+          import socket
+          import time
+          from datetime import datetime, timezone
+          from http.client import IncompleteRead, RemoteDisconnected
+          from urllib.error import HTTPError, URLError
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+          def fail(reason):
+              raise SystemExit(f"Pages verification failed: {reason}")
+
+          if os.environ["GITHUB_REF"] != "refs/heads/main":
+              fail("expected main")
+          artifact_id = os.environ.get("ARTIFACT_ID", "")
+          if not re.fullmatch("[1-9][0-9]*", artifact_id):
+              fail("missing or invalid upload artifact_id")
+          run_id = os.environ["GITHUB_RUN_ID"]
+          sha = os.environ["GITHUB_SHA"]
+          repo = os.environ["GITHUB_API_URL"] + "/repos/" + os.environ["GITHUB_REPOSITORY"]
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          class TemporaryError(Exception):
+              pass
+
+          client = build_opener(NoRedirect())
+
+          def get(path):
+              request = Request(repo + path, headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                  "X-GitHub-Api-Version": "2022-11-28",
+              })
+              try:
+                  with client.open(request, timeout=15) as response:
+                      if response.status != 200:
+                          fail(f"unexpected HTTP {response.status}")
+                      result = json.load(response)
+              except HTTPError as error:
+                  error.close()
+                  if error.code in (408, 429, 500, 502, 503, 504):
+                      raise TemporaryError(f"HTTP {error.code}") from None
+                  fail(f"HTTP {error.code}")
+              except URLError as error:
+                  if isinstance(error.reason, (TimeoutError, ConnectionResetError, ConnectionRefusedError)) or (
+                      isinstance(error.reason, socket.gaierror) and error.reason.errno == socket.EAI_AGAIN
+                  ):
+                      raise TemporaryError("temporary connection error") from None
+                  fail("API connection failed")
+              except (TimeoutError, ConnectionResetError, IncompleteRead, RemoteDisconnected):
+                  raise TemporaryError("API read interrupted") from None
+              except ValueError:
+                  fail("invalid API JSON")
+              if not isinstance(result, dict):
+                  fail("invalid API response")
+              return result
+
+          def verify():
+              result = get(f"/actions/runs/{run_id}/artifacts?name=github-pages&per_page=100")
+              count = result.get("total_count")
+              items = result.get("artifacts")
+              if type(count) is not int or not isinstance(items, list):
+                  fail("invalid artifact listing")
+              if count == 0 and not items:
+                  raise TemporaryError("github-pages artifact not yet visible")
+              if count != 1 or len(items) != 1 or not isinstance(items[0], dict):
+                  fail("expected exactly one github-pages artifact")
+              item = items[0]
+              if item.get("name") != "github-pages" or str(item.get("id")) != artifact_id:
+                  fail("artifact name or ID mismatch")
+              run = item.get("workflow_run")
+              if not isinstance(run, dict) or str(run.get("id")) != run_id or run.get("head_sha") != sha:
+                  fail("artifact run or commit mismatch")
+              if item.get("expired") is not False:
+                  fail("artifact expired or expiration unknown")
+              if "expires_at" in item:
+                  try:
+                      expires = datetime.fromisoformat(item["expires_at"])
+                      if expires <= datetime.now(timezone.utc):
+                          fail("artifact past expiration time")
+                  except (TypeError, ValueError):
+                      fail("invalid expiration time")
+              if type(item.get("size_in_bytes")) is not int or item["size_in_bytes"] <= 0:
+                  fail("empty or invalid artifact size")
+
+              # 等待期间 main 可能已更新，最后再核对一次。
+              head = get("/git/ref/heads/main").get("object")
+              if not isinstance(head, dict) or head.get("sha") != sha:
+                  fail("run commit is no longer main HEAD")
+
+          delays = (5, 10, 20)
+          for attempt in range(len(delays) + 1):
+              try:
+                  verify()
+                  print("Verified github-pages artifact and current main HEAD.")
+                  break
+              except TemporaryError as error:
+                  if attempt == len(delays):
+                      fail(f"{error} after {attempt + 1} attempts")
+                  delay = delays[attempt]
+                  print(f"{error}, retrying in {delay}s", flush=True)
+                  time.sleep(delay)
+          PY
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: github-pages

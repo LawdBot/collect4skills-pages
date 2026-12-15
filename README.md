@@ -1,10 +1,12 @@
-# Skills Atlas 1.0.0
+# Skills Atlas 1.0.1
 
 ## 项目说明
 
 静态技能目录阅读器。主页提供虚构示例，实际目录需要本机生成的解锁密钥。
 
 ## 更新历史
+
+1.0.1 将 Pages 构建和部署分开。部署前核对本次上传的产物与 main 最新提交，避免产物尚不可见时过早部署。
 
 1.0.0 提供全文索引筛选、宿主对照、版本和变更记录，以及客户端认证解密。
 
@@ -23,6 +25,15 @@
 ## 安装方法
 
 静态资源无需构建，GitHub Pages 使用仓库内发布流程。分发目录需保留 assets 与首页的相对位置。
+
+### GitHub Pages 发布
+
+`Publish reader`（`.github/workflows/pages.yml`）在推送到 `main` 时自动运行，也可以在 Actions 中选择 `main` 手动运行。发布串行执行，不取消正在进行的部署。其他分支或标签会被拒绝。
+
+- `build` 只打包 `index.html`、`assets/app.js`、`assets/style.css`、`assets/mark.svg` 和可选的 `catalog.enc`。密文文件存在时必须通过格式、字段、序号、Base64 和长度校验。上传后将 `artifact_id` 传给 `deploy`。
+- `deploy` 不检出仓库。其 `Verify Pages artifact` 步骤用 GitHub REST API 查询本次运行中名为 `github-pages` 的产物。必须恰好有一份，ID 与上传结果一致，运行 ID 和提交匹配，未过期且大小大于零。最后确认提交仍为 `main` 最新提交，才调用一次部署动作。
+
+首次立即查询。仅当产物尚不可见或遇到暂时性请求错误时，才依次等待 5、10、20 秒重查，最多查询四轮。权限不足、产物不符或提交过旧会立即失败。工作流保留 GitHub Actions 的失败状态和原生通知。失败时先查看对应步骤日志。若部署动作已经开始，先核对 Pages 部署记录，避免重复发布。旧运行请改用最新 `main` 触发。
 
 ## 使用方法
 
